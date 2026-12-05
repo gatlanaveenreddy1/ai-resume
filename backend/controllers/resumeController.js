@@ -7,7 +7,7 @@ const { analyzeResume } = require("../aiService");
 // ─── Helper: Delete File Safely ────────────────────────────────────────────────
 
 const deleteFile = (filePath) => {
-    if (fs.existsSync(filePath)) {
+    if (filePath && fs.existsSync(filePath)) {
         fs.unlinkSync(filePath);
     }
 };
@@ -18,7 +18,7 @@ const extractText = async (file) => {
     const ext = file.originalname.split(".").pop().toLowerCase();
     
     if (ext === "pdf") {
-        const dataBuffer = fs.readFileSync(file.path);
+        const dataBuffer = file.buffer || fs.readFileSync(file.path);
         const uint8Array = new Uint8Array(dataBuffer);
         
         const loadingTask = pdfjsLib.getDocument({ data: uint8Array });
@@ -41,7 +41,9 @@ const extractText = async (file) => {
 }
 
 if (ext === "docx") {
-    const data = await mammoth.extractRawText({ path: file.path });
+    const data = file.buffer
+        ? await mammoth.extractRawText({ buffer: file.buffer })
+        : await mammoth.extractRawText({ path: file.path });
     return data.value;
 }
 

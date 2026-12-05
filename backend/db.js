@@ -1,15 +1,25 @@
 const { DatabaseSync } = require("node:sqlite");
+const os = require("os");
 const path = require("path");
 
 const dbPath = process.env.SQLITE_DB_PATH
-    ? path.resolve(__dirname, process.env.SQLITE_DB_PATH)
-    : path.join(__dirname, "resumeiq.db");
+    ? path.resolve(process.env.VERCEL ? os.tmpdir() : __dirname, process.env.SQLITE_DB_PATH)
+    : process.env.VERCEL
+        ? path.join(os.tmpdir(), "resumeiq.db")
+        : path.join(__dirname, "resumeiq.db");
 
 const db = new DatabaseSync(dbPath);
+let initialized = false;
 
 const initDb = () => {
+    if (initialized) return;
+
     db.exec("PRAGMA foreign_keys = ON;");
-    db.exec("PRAGMA journal_mode = WAL;");
+    try {
+        db.exec("PRAGMA journal_mode = WAL;");
+    } catch {
+        // Ignore WAL mode error on restricted filesystems
+    }
 
     db.exec(`
         CREATE TABLE IF NOT EXISTS users (
@@ -37,6 +47,8 @@ const initDb = () => {
             FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         );
     `);
+
+    initialized = true;
 };
 
 module.exports = { db, initDb, dbPath };
