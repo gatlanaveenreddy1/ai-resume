@@ -14,9 +14,17 @@ if(!fs.existsSync(uploadsDir)) {
     fs.mkdirSync(uploadsDir);
 }
 
+const allowedOrigins = [
+    "https://creative-pithivier-776097.netlify.app",
+    "http://localhost:3000",
+    ...(process.env.FRONTEND_URL
+        ? process.env.FRONTEND_URL.split(",").map((url) => url.trim()).filter(Boolean)
+        : []),
+];
+
 const app = express();
 app.use(cors({
-    origin: ["https://creative-pithivier-776097.netlify.app", "http://localhost:3000"],
+    origin: allowedOrigins,
     credentials: true,
 }));
 app.use(express.json());
