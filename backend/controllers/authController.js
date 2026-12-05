@@ -36,13 +36,13 @@ const signup = async (req, res) => {
         if (password.length > 32) {
             return res.status(400).json({ message: "Password must be less than 32 characters" });
         }
-        const existingUser = User.findByEmail(email);
+        const existingUser = await User.findByEmail(email);
         if (existingUser) {
             return res.status(400).json({ message: "Email is already registered. Please login." });
         }
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(password, salt);
-        const user = User.create({
+        const user = await User.create({
             name: name.trim(),
             email: email.toLowerCase().trim(),
             password: hashedPassword
@@ -58,9 +58,14 @@ const signup = async (req, res) => {
         });
     }
     catch (error) {
-        if (error.code === 11000 || (error.message && error.message.includes("UNIQUE constraint failed"))) {
+        if (
+            error.code === 11000 ||
+            error.code === "23505" ||
+            (error.message && error.message.includes("UNIQUE constraint failed"))
+        ) {
             return res.status(400).json({ message: "Email is already registered. Please login." });
         }
+        console.error("Signup error:", error);
         res.status(500).json({ message: "Server error. Please try again.", error: error.message });
     }
 };
@@ -79,7 +84,7 @@ const login = async (req, res) => {
         if (!isValidEmail(email)) {
             return res.status(400).json({ message: "Please enter a valid email address" });
         }
-        const user = User.findByEmail(email);
+        const user = await User.findByEmail(email);
         if (!user) {
             return res.status(400).json({ message: "Invalid email or password" });
         }
@@ -98,6 +103,7 @@ const login = async (req, res) => {
         });
     }
     catch (error) {
+        console.error("Login error:", error);
         res.status(500).json({ message: "Server error. Please try again.", error: error.message });
     }
 };

@@ -110,7 +110,7 @@ const uploadResume = async (req, res) => {
         });
     }
 
-    const resume = Resume.create({
+    const resume = await Resume.create({
         userId: req.user.id,
         originalFileName: file.originalname,
         resumeText: resumeText,
@@ -134,6 +134,15 @@ const uploadResume = async (req, res) => {
         matchedRoles: analysis.matchedRoles,
     });
 } catch (error) {
+    console.error("Upload resume error:", error);
+    if (
+        error.code === "23503" ||
+        (error.message && error.message.includes("FOREIGN KEY constraint failed"))
+    ) {
+        return res.status(401).json({
+            message: "Session expired or database reset. Please log out and sign up again.",
+        });
+    }
     res.status(500).json({ message: "Server error", error: error.message });
 }
 };
@@ -142,7 +151,7 @@ const uploadResume = async (req, res) => {
 
 const getResumeHistory = async (req, res) => {
     try {
-        const resumes = Resume.findByUserId(req.user.id);
+        const resumes = await Resume.findByUserId(req.user.id);
         res.status(200).json({
             message: "Resume history fetched successfully",
             count: resumes.length,
@@ -150,6 +159,7 @@ const getResumeHistory = async (req, res) => {
         });
     }
     catch (error) {
+        console.error("Get resume history error:", error);
         res.status(500).json({ message: "Server error", error: error.message });
     }
 };
@@ -158,7 +168,7 @@ const getResumeHistory = async (req, res) => {
 
 const getResumeById = async (req, res) => {
     try {
-        const resume = Resume.findOneByIdAndUserId(req.params.id, req.user.id);
+        const resume = await Resume.findOneByIdAndUserId(req.params.id, req.user.id);
         if (!resume) {
             return res.status(404).json({ message: "Resume not found" });
         }
@@ -168,6 +178,7 @@ const getResumeById = async (req, res) => {
         });
     } 
     catch (error) {
+        console.error("Get resume by id error:", error);
         res.status(500).json({ message: "Server error", error: error.message });
     }
 };

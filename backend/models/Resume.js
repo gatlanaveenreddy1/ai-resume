@@ -1,4 +1,6 @@
-const { db } = require("../db");
+const { isPostgres, getSql, getSqliteDb, initDb } = require("../db");
+
+const toIsoString = (val) => (val instanceof Date ? val.toISOString() : val);
 
 const parseArrayField = (value) => {
     if (Array.isArray(value)) return value;
@@ -23,8 +25,8 @@ const mapResumeRow = (row, { includeText = true } = {}) => {
         missingSkills: parseArrayField(row.missing_skills),
         suggestions: parseArrayField(row.suggestions),
         matchedRoles: parseArrayField(row.matched_roles),
-        createdAt: row.created_at,
-        updatedAt: row.updated_at,
+        createdAt: toIsoString(row.created_at),
+        updatedAt: toIsoString(row.updated_at),
     };
     if (includeText) {
         mapped.resumeText = row.resume_text;
@@ -32,7 +34,7 @@ const mapResumeRow = (row, { includeText = true } = {}) => {
     return mapped;
 };
 
-const create = ({
+const create = async ({
     userId,
     originalFileName,
     resumeText,
@@ -43,7 +45,34 @@ const create = ({
     suggestions = [],
     matchedRoles = [],
 }) => {
+    await initDb();
     const now = new Date().toISOString();
+    const numericUserId = Number(userId);
+    const numericScore = Number(atsScore) || 0;
+    const strengthsJson = JSON.stringify(strengths);
+    const weaknessesJson = JSON.stringify(weaknesses);
+    const missingSkillsJson = JSON.stringify(missingSkills);
+    const suggestionsJson = JSON.stringify(suggestions);
+    const matchedRolesJson = JSON.stringify(matchedRoles);
+
+    if (isPostgres()) {
+        const sql = getSql();
+        const rows = await sql`
+            INSERT INTO resumes (
+                user_id, original_file_name, resume_text, ats_score,
+                strengths, weaknesses, missing_skills, suggestions, matched_roles,
+                created_at, updated_at
+            ) VALUES (
+                ${numericUserId}, ${originalFileName}, ${resumeText}, ${numericScore},
+                ${strengthsJson}, ${weaknessesJson}, ${missingSkillsJson}, ${suggestionsJson}, ${matchedRolesJson},
+                ${now}, ${now}
+            )
+            RETURNING *
+        `;
+        return mapResumeRow(rows[0], { includeText: true });
+    }
+
+    const db = getSqliteDb();
     const result = db
         .prepare(
             `INSERT INTO resumes (
@@ -53,15 +82,15 @@ const create = ({
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
-            Number(userId),
+            numericUserId,
             originalFileName,
             resumeText,
-            Number(atsScore) || 0,
-            JSON.stringify(strengths),
-            JSON.stringify(weaknesses),
-            JSON.stringify(missingSkills),
-            JSON.stringify(suggestions),
-            JSON.stringify(matchedRoles),
+            numericScore,
+            strengthsJson,
+            weaknessesJson,
+            missingSkillsJson,
+            suggestionsJson,
+            matchedRolesJson,
             now,
             now
         );
@@ -72,7 +101,24 @@ const create = ({
     return mapResumeRow(row, { includeText: true });
 };
 
-const findByUserId = (userId) => {
+const findByUserId = async (userId) => {
+    await initDb();
+    const numericUserId = Number(userId);
+
+    if (isPostgres()) {
+        const sql = getSql();
+        const rows = await sql`
+            SELECT id, user_id, original_file_name, ats_score,
+                   strengths, weaknesses, missing_skills, suggestions, matched_roles,
+                   created_at, updated_at
+            FROM resumes
+            WHERE user_id = ${numericUserId}
+            ORDER BY created_at DESC
+        `;
+        return rows.map((row) => mapResumeRow(row, { includeText: false }));
+    }
+
+    const db = getSqliteDb();
     const rows = db
         .prepare(
             `SELECT id, user_id, original_file_name, ats_score,
@@ -82,19 +128,33 @@ const findByUserId = (userId) => {
              WHERE user_id = ?
              ORDER BY created_at DESC`
         )
-        .all(Number(userId));
+        .all(numericUserId);
 
     return rows.map((row) => mapResumeRow(row, { includeText: false }));
 };
 
-const findOneByIdAndUserId = (id, userId) => {
+const findOneByIdAndUserId = async (id, userId) => {
+    await initDb();
     const numericId = Number(id);
     if (!Number.isInteger(numericId) || numericId <= 0) {
         return null;
     }
+    const numericUserId = Number(userId);
+
+    if (isPostgres()) {
+        const sql = getSql();
+        const rows = await sql`
+            SELECT * FROM resumes
+            WHERE id = ${numericId} AND user_id = ${numericUserId}
+            LIMIT 1
+        `;
+        return mapResumeRow(rows[0], { includeText: true });
+    }
+
+    const db = getSqliteDb();
     const row = db
         .prepare("SELECT * FROM resumes WHERE id = ? AND user_id = ?")
-        .get(numericId, Number(userId));
+        .get(numericId, numericUserId);
     return mapResumeRow(row, { includeText: true });
 };
 
