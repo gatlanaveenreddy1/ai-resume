@@ -2,6 +2,8 @@ const Resume = require("../models/Resume");
 const mammoth = require("mammoth");
 const fs = require("fs");
 const pdfjsLib = require("pdfjs-dist/legacy/build/pdf.js");
+const pdfjsWorker = require("pdfjs-dist/legacy/build/pdf.worker.js");
+globalThis.pdfjsWorker = pdfjsWorker;
 const { analyzeResume } = require("../aiService");
 
 // ─── Helper: Delete File Safely ────────────────────────────────────────────────
